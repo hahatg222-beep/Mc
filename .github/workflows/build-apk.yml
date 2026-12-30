@@ -11,12 +11,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
       - uses: oven-sh/setup-bun@v2
         if: hashFiles('bun.lock') != '' || hashFiles('bun.lockb') != ''
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
+          cache: gradle
       - name: Install dependencies
         run: |
           if [ -f bun.lock ] || [ -f bun.lockb ]; then
@@ -44,12 +46,26 @@ jobs:
           npx cap sync android
       - name: Force full-bleed avatar and lock AndroidManifest
         run: |
-          SRC="assets/ic_launcher_source.png"
-          if [ ! -f "$SRC" ]; then
-            echo "Missing $SRC"
-            ls -la assets || true
+          SRC=""
+          for candidate in \
+            "assets/ic_launcher_source.png" \
+            "public/ic_launcher_source.png" \
+            "resources/icon.png" \
+            "assets/icon.png"
+          do
+            if [ -f "$candidate" ]; then
+              SRC="$candidate"
+              break
+            fi
+          done
+          if [ -z "$SRC" ]; then
+            SRC=$(find . -maxdepth 4 -type f \( -iname "*launcher*.png" -o -iname "*avatar*.png" -o -iname "*icon*.png" \) ! -path "*/android/*" ! -path "*/node_modules/*" | head -n 1 || true)
+          fi
+          if [ -z "$SRC" ]; then
+            echo "Missing source icon image"
             exit 1
           fi
+          echo "Using icon source: $SRC"
           sudo apt-get update && sudo apt-get install -y imagemagick
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
@@ -64,7 +80,11 @@ jobs:
             sed -i 's|android:roundIcon="[^"]*"|android:roundIcon="@mipmap/ic_launcher"|g' "$MANIFEST"
             sed -i 's|android:icon="[^"]*"|android:icon="@mipmap/ic_launcher"|g' "$MANIFEST"
           fi
-      - run: cd android && chmod +x gradlew && ./gradlew clean assembleDebug
+      - name: Assemble debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew clean assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
