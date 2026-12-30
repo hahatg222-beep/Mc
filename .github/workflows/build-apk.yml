@@ -33,8 +33,15 @@ jobs:
           else
             npm run build
           fi
-      - run: npx cap add android || true
-      - run: npx cap sync android
+      - name: Setup and sync Capacitor Android
+        run: |
+          if [ ! -x ./node_modules/.bin/cap ]; then
+            npm install --no-save --no-audit --no-fund @capacitor/cli @capacitor/android @capacitor/core
+          fi
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
       - name: Force full-bleed avatar and lock AndroidManifest
         run: |
           SRC="assets/ic_launcher_source.png"
