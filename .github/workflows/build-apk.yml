@@ -11,22 +11,44 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - uses: oven-sh/setup-bun@v2
+        if: hashFiles('bun.lock') != '' || hashFiles('bun.lockb') != ''
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
-      - run: npm ci
-      - run: npm run build
+      - name: Install dependencies
+        run: |
+          if [ -f bun.lock ] || [ -f bun.lockb ]; then
+            bun install --frozen-lockfile || bun install
+          elif [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund || npm install --no-audit --no-fund --legacy-peer-deps
+          else
+            npm install --no-audit --no-fund --legacy-peer-deps
+          fi
+      - name: Build web app
+        run: |
+          if [ -f bun.lock ] || [ -f bun.lockb ]; then
+            bun run build
+          else
+            npm run build
+          fi
       - run: npx cap add android || true
       - run: npx cap sync android
       - name: Force full-bleed avatar and lock AndroidManifest
         run: |
+          SRC="assets/ic_launcher_source.png"
+          if [ ! -f "$SRC" ]; then
+            echo "Missing $SRC"
+            ls -la assets || true
+            exit 1
+          fi
           sudo apt-get update && sudo apt-get install -y imagemagick
           rm -rf android/app/src/main/res/mipmap-anydpi-v26
           for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
             dpi=${d%%:*}; px=${d##*:}
             mkdir -p android/app/src/main/res/mipmap-${dpi}
-            convert assets/ic_launcher_source.png -gravity center -resize ${px}x${px}^ -extent ${px}x${px} android/app/src/main/res/mipmap-${dpi}/ic_launcher.png
+            convert "$SRC" -gravity center -resize ${px}x${px}^ -extent ${px}x${px} android/app/src/main/res/mipmap-${dpi}/ic_launcher.png
             cp android/app/src/main/res/mipmap-${dpi}/ic_launcher.png android/app/src/main/res/mipmap-${dpi}/ic_launcher_round.png
             cp android/app/src/main/res/mipmap-${dpi}/ic_launcher.png android/app/src/main/res/mipmap-${dpi}/ic_launcher_foreground.png
           done
