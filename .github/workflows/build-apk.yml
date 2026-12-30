@@ -19,7 +19,23 @@ jobs:
       - run: npm run build
       - run: npx cap add android || true
       - run: npx cap sync android
-      - run: cd android && chmod +x gradlew && ./gradlew assembleDebug
+      - name: Force full-bleed avatar and lock AndroidManifest
+        run: |
+          sudo apt-get update && sudo apt-get install -y imagemagick
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            dpi=${d%%:*}; px=${d##*:}
+            mkdir -p android/app/src/main/res/mipmap-${dpi}
+            convert assets/ic_launcher_source.png -gravity center -resize ${px}x${px}^ -extent ${px}x${px} android/app/src/main/res/mipmap-${dpi}/ic_launcher.png
+            cp android/app/src/main/res/mipmap-${dpi}/ic_launcher.png android/app/src/main/res/mipmap-${dpi}/ic_launcher_round.png
+            cp android/app/src/main/res/mipmap-${dpi}/ic_launcher.png android/app/src/main/res/mipmap-${dpi}/ic_launcher_foreground.png
+          done
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            sed -i 's|android:roundIcon="[^"]*"|android:roundIcon="@mipmap/ic_launcher"|g' "$MANIFEST"
+            sed -i 's|android:icon="[^"]*"|android:icon="@mipmap/ic_launcher"|g' "$MANIFEST"
+          fi
+      - run: cd android && chmod +x gradlew && ./gradlew clean assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
